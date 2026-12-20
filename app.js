@@ -739,6 +739,7 @@ $('viewBtn').onclick = () => openMenu($('viewBtn'), (m) => {
   if (matchMedia('(max-width:1100px)').matches) mItem(m, 'Synopsis & notes', () => { app.dataset.view = 'doc'; $('insp').classList.add('open'); }, { disabled: !el });
   mItem(m, 'Binder', () => { commit(); app.dataset.view = 'binder'; renderTree(); });
   mItem(m, 'About this app', aboutApp);
+  mItem(m, 'Reload app', () => { commit(); if (P && !P.sample) DB.set('changes', { changes: P.changes, dirty, cur }).then(() => location.reload()); else location.reload(); });
   const z = document.createElement('div'); z.className = 'zr';
   const zl = document.createElement('span'); zl.textContent = 'Text size';
   const a = document.createElement('button'); a.textContent = 'A−'; a.setAttribute('aria-label', 'Smaller text'); a.onclick = () => zoomBy(-0.1);
@@ -856,7 +857,7 @@ async function aboutApp() {
   try { if (navigator.getInstalledRelatedApps) related = String((await navigator.getInstalledRelatedApps()).length); } catch (e) {}
   const mode = ['standalone', 'minimal-ui', 'fullscreen', 'browser'].find((m) => matchMedia('(display-mode: ' + m + ')').matches) || 'unknown';
   const lines = [
-    'Version: 5',
+    'Version: 6',
     'Address: ' + location.href,
     'Opened as: ' + mode,
     'Offline helper: ' + sw + ' (in control: ' + ctl + ')',
