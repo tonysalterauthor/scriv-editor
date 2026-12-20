@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrivener project editor</title>
+<meta name="claude:search" content="A phone-friendly editor for Scrivener projects. Open a .scriv project as a zip or folder, browse its binder, read a whole chapter or manuscript as one continuous scroll, read and edit documents, synopses and notes, add, rename, reorder or trash items, and save the project back as a zip. Looks like a writing app: a dark binder list beside a clean white page. Also called a Scrivener viewer, .scriv reader or manuscript editor.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1e2227">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#15171a);--ink:light-dark(#1b1c1f,#e9e9ec);--mute:light-dark(#62656c,#a0a3aa);
+  --line:light-dark(#e3e4e8,#2c2f35);--soft:light-dark(#f3f4f7,#1d2024);
+  --side:#1e2227;--side2:#272c33;--sideink:#e7e9ee;--sidemute:#9aa1ad;
+  --acc:#2b59e0;--acc2:light-dark(#e6ecfd,#22305a);--warn:#c4361f;
+  --zoom:1}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{flex:none}
+
+#app{display:grid;grid-template-rows:auto 1fr;height:100dvh}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--side);color:var(--sideink);border-bottom:1px solid #000}
+header h1{font-size:17px;font-weight:600;margin:0 6px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+header h1 small{display:block;font-size:12px;font-weight:400;color:var(--sidemute)}
+.hb{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:var(--side2);color:var(--sideink);font-weight:500;white-space:nowrap}
+.hb.pri{background:var(--acc);color:#fff}
+.hb .dot{width:8px;height:8px;border-radius:50%;background:#ffb020;display:none}
+.hb.dirty .dot{display:inline-block}
+#back{display:none}
+
+main{display:grid;grid-template-columns:300px minmax(0,1fr) 300px;overflow:hidden}
+#binder{background:var(--side);color:var(--sideink);display:flex;flex-direction:column;overflow:hidden;border-right:1px solid #000}
+#search{margin:10px;padding:10px 12px;border-radius:10px;border:1px solid #39404a;background:#14171b;color:var(--sideink);font-size:16px}
+#tree{flex:1;overflow:auto;padding:0 6px 90px}
+#tree ul{list-style:none;margin:0;padding:0 0 0 14px}
+#tree>ul{padding-left:0}
+.row{display:flex;align-items:center;gap:6px;width:100%;min-height:40px;padding:4px 8px 4px 2px;border:0;border-radius:8px;background:none;color:inherit;text-align:start;font-size:15px}
+.row:hover{background:var(--side2)}
+.row.sel{background:var(--acc);color:#fff}
+.row .tw{width:24px;height:32px;display:grid;place-items:center;color:var(--sidemute);border-radius:6px}
+.row.sel .tw{color:#fff}
+.row .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .lab{width:9px;height:9px;border-radius:50%;flex:none}
+.row .hits{font-size:12px;color:var(--sidemute)}
+.row.sel .hits{color:#dfe6ff}
+.bact{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #000;background:var(--side);flex-wrap:wrap}
+.bact button{flex:1;min-height:44px;border:0;border-radius:10px;background:var(--side2);color:var(--sideink);display:grid;place-items:center}
+.bact button:disabled{opacity:.35}
+
+#doc{display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+#tools{display:flex;gap:4px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+#tools button{min-width:44px;height:44px;border:0;border-radius:8px;background:none;display:grid;place-items:center;font-size:16px}
+#tools button:hover,#tools button.on{background:var(--soft)}
+#tools .sep{width:1px;height:24px;background:var(--line);margin:0 4px;flex:none}
+#seg{display:flex;gap:2px;background:var(--soft);border-radius:10px;padding:3px;margin:10px auto 0;width:min(420px,calc(100% - 28px))}
+#seg button{flex:1;min-height:40px;border:0;border-radius:8px;background:none;font-size:15px;font-weight:600;color:var(--mute)}
+#seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0003}
+#scroll{flex:1;overflow:auto}
+#page{max-width:720px;margin:0 auto;padding:28px 22px 120px}
+#title{width:100%;border:0;background:none;font:600 30px/1.15 Literata,Georgia,serif;padding:0;margin:0 0 18px;outline:none}
+#ed{font:400 calc(19px*var(--zoom))/1.7 Literata,Georgia,serif;outline:none;white-space:pre-wrap;tab-size:4;min-height:50vh;overflow-wrap:break-word}
+#ed p{margin:0 0 .15em;text-indent:1.6em}
+#ed p:first-child,#ed.noind p{text-indent:0}
+#ed:empty::before{content:"Start writing…";color:var(--mute)}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg);box-shadow:0 1px 0 var(--line),0 6px 18px -12px #0004;text-align:start;min-height:150px;display:flex;flex-direction:column;gap:6px;border-top:5px solid var(--lc,var(--line))}
+.card b{font:600 17px/1.25 Literata,Georgia,serif}
+.card span{font-size:14px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+#flow .sed{font:400 calc(19px*var(--zoom))/1.7 Literata,Georgia,serif;outline:none;white-space:pre-wrap;tab-size:4;overflow-wrap:break-word;min-height:1.7em}
+#flow .sed p{margin:0 0 .15em;text-indent:1.6em}
+#flow .sed p:first-child{text-indent:0}
+#flow .sh{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:26px 0 8px;padding:0;border:0;background:none;color:var(--mute);font-size:13px;text-align:start}
+#flow .sh::after{content:"";flex:1;height:1px;background:var(--line)}
+#flow .sh.ch{font:600 24px/1.2 Literata,Georgia,serif;color:var(--ink);margin:44px 0 14px}
+#flow .sh.ch::after{display:none}
+#flow .sec:first-child .sh{margin-top:0}
+#flow .sh:hover{color:var(--acc)}
+.media{text-align:center;color:var(--mute)}
+.media img{max-width:100%;border-radius:8px}
+#status{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden}
+#status b{color:var(--ink);font-weight:600}
+
+#insp{border-left:1px solid var(--line);background:var(--soft);overflow:auto;padding:16px}
+#insp h2{font-size:13px;font-weight:600;color:var(--mute);margin:16px 0 6px}
+#insp h2:first-child{margin-top:0}
+#syn{width:100%;min-height:120px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font:15px/1.5 Literata,Georgia,serif;resize:vertical}
+#notes{min-height:160px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font:15px/1.5 Literata,Georgia,serif;outline:none;white-space:pre-wrap}
+#notes p{margin:0 0 .4em}
+.meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;align-items:center;font-size:14px}
+.meta select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 8px;font-size:16px}
+.meta label{display:flex;gap:8px;align-items:center;grid-column:1/-1;min-height:44px}
+.meta input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+#closeInsp{display:none}
+
+.banner{background:var(--acc2);color:var(--ink);padding:10px 14px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.banner button{border:0;background:var(--acc);color:#fff;border-radius:8px;min-height:40px;padding:0 12px;font-weight:600}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;max-width:min(92vw,520px);box-shadow:0 10px 30px #0006;display:none;z-index:30}
+
+dialog{border:0;border-radius:16px;padding:0;max-width:min(560px,94vw);width:100%;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0007}
+dialog::backdrop{background:#0008}
+.dlg{padding:22px}
+.dlg h3{margin:0 0 6px;font:600 24px/1.2 Literata,Georgia,serif}
+.dlg p{margin:0 0 14px;color:var(--mute)}
+.pick{display:flex;gap:14px;align-items:center;width:100%;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-bottom:10px;text-align:start;min-height:64px;position:relative}
+.pick:hover{border-color:var(--acc)}
+.pick b{display:block}.pick span{font-size:14px;color:var(--mute)}
+.pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.how{background:var(--soft);border-radius:12px;padding:12px 16px;font-size:14px}
+.how ol{margin:6px 0 0;padding-left:20px}.how li{margin:4px 0}
+.drow{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.drow button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.drow .pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.drow .del{background:var(--warn);border-color:var(--warn);color:#fff}
+.prog{height:6px;background:var(--soft);border-radius:3px;overflow:hidden;margin-top:12px;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--acc)}
+
+@media (max-width:1100px){main{grid-template-columns:280px minmax(0,1fr)}#insp{display:none;position:fixed;inset:auto 0 0 0;max-height:75dvh;z-index:20;border-radius:16px 16px 0 0;box-shadow:0 -10px 40px #0005;border:0}#insp.open{display:block}#closeInsp{display:inline-grid}}
+@media (min-width:1101px){#infoBtn{display:none}}
+@media (max-width:1100px){#infoBtn{order:-1}}
+@media (max-width:760px){
+  main{grid-template-columns:minmax(0,1fr)}
+  #app[data-view=binder] #doc{display:none}
+  #app[data-view=doc] #binder{display:none}
+  #app[data-view=doc] #back{display:inline-flex}
+  #app[data-view=doc] #openBtn{display:none}
+  #binder{border:0}
+  #page{padding:20px 18px 120px}
+  #title{font-size:26px}
+  .hb .lbl{display:none}
+  #saveBtn .lbl{display:inline}
+}
+@media (prefers-reduced-motion:no-preference){.row,.pick,.card{transition:background .12s,border-color .12s}}
+</style>
+</head>
+<body>
+<div id="app" data-view="binder">
+  <header>
+    <button class="hb" id="back" aria-label="Back to binder"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg><span class="lbl">Binder</span></button>
+    <h1 id="pname">Scrivener project editor<small>Loading…</small></h1>
+    <button class="hb" id="openBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="lbl">Open</span></button>
+    <button class="hb pri" id="saveBtn"><span class="dot"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span class="lbl">Save .zip</span></button>
+  </header>
+  <main>
+    <section id="binder" aria-label="Binder">
+      <div id="banner"></div>
+      <input id="search" type="search" placeholder="Search titles and text" autocomplete="off">
+      <nav id="tree"></nav>
+      <div class="bact">
+        <button id="addDoc" title="New document" aria-label="New document"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6v18h12V7zM14 3v4h4M12 11v6M9 14h6"/></svg></button>
+        <button id="addFolder" title="New folder" aria-label="New folder"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3zM12 12v5M9.5 14.5h5"/></svg></button>
+        <button id="mvUp" title="Move up" aria-label="Move up"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+        <button id="mvDown" title="Move down" aria-label="Move down"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></button>
+        <button id="mvIn" title="Move into the item above" aria-label="Indent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 5v8h12m-4-4 4 4-4 4"/></svg></button>
+        <button id="mvOut" title="Move out of its folder" aria-label="Outdent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M19 5v8H7m4-4-4 4 4 4"/></svg></button>
+        <button id="trash" title="Move to Trash" aria-label="Move to Trash"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </div>
+    </section>
+    <section id="doc" aria-label="Document">
+      <div id="tools">
+        <button data-cmd="bold" aria-label="Bold"><b>B</b></button>
+        <button data-cmd="italic" aria-label="Italic"><i style="font-family:Literata,serif">I</i></button>
+        <button data-cmd="underline" aria-label="Underline"><u>U</u></button>
+        <button data-cmd="strikeThrough" aria-label="Strikethrough"><s>S</s></button>
+        <span class="sep"></span>
+        <button data-cmd="justifyLeft" aria-label="Align left"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button>
+        <button data-cmd="justifyCenter" aria-label="Center"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button>
+        <button data-cmd="justifyRight" aria-label="Align right"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg></button>
+        <span class="sep"></span>
+        <button data-cmd="undo" aria-label="Undo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+        <button data-cmd="redo" aria-label="Redo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h3"/></svg></button>
+        <button id="zoomOut" aria-label="Smaller text" style="font-size:14px">A−</button>
+        <button id="zoomIn" aria-label="Larger text" style="font-size:19px">A+</button>
+        <button id="infoBtn" aria-label="Synopsis and notes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
+      </div>
+      <div class="seg" id="seg"><button data-v="text" class="on">Text</button><button data-v="flow">Continuous</button><button data-v="cards">Cards</button></div>
+      <div id="scroll"><div id="page">
+        <input id="title" aria-label="Title" autocomplete="off">
+        <div id="ed" contenteditable="true" spellcheck="true" aria-label="Document text"></div>
+        <div id="flow" hidden></div>
+        <div id="cards" hidden></div>
+        <div id="media" class="media" hidden></div>
+      </div></div>
+      <div id="status"><span><span id="wLbl">Document</span> <b id="wDoc">0</b> words</span><span>Draft <b id="wDraft">0</b> words</span><span id="saved"></span></div>
+    </section>
+    <aside id="insp" aria-label="Inspector">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Synopsis</h2><button id="closeInsp" class="hb" style="background:var(--line);color:var(--ink)" aria-label="Close">Done</button></div>
+      <textarea id="syn" placeholder="A short summary for the corkboard"></textarea>
+      <h2>Notes</h2>
+      <div id="notes" contenteditable="true" aria-label="Document notes"></div>
+      <h2>Metadata</h2>
+      <div class="meta">
+        <span>Label</span><select id="label"></select>
+        <span>Status</span><select id="statusSel"></select>
+        <label><input type="checkbox" id="compile"> Include in compile</label>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<dialog id="openDlg"><div class="dlg">
+  <h3>Open a Scrivener project</h3>
+  <p>Scrivener 3 and Scrivener 1–2 projects work. Your project stays on this device; nothing is uploaded.</p>
+  <label class="pick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M11 3v3m0 2v2m0 2v2"/></svg><div><b>Zipped project (.zip)</b><span>Best on a phone</span></div><input type="file" id="zipIn" accept=".zip,.scriv,application/zip,application/x-zip-compressed,application/octet-stream"></label>
+  <label class="pick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><div><b>Project folder (.scriv)</b><span>On a computer, in Chrome or Edge</span></div><input type="file" id="dirIn" webkitdirectory multiple></label>
+  <button class="pick" id="sampleBtn"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="1.8"><path d="M5 4h10l4 4v12H5z"/><path d="M8 12h8M8 16h6"/></svg><div><b>Sample project</b><span>A short story to try things out</span></div></button>
+  <div class="prog" id="prog"><i></i></div>
+  <div class="how"><b>Getting a project onto an Android phone</b>
+    <ol>
+      <li>In Dropbox, tap the <b>⋯</b> next to your <i>.scriv</i> folder and choose <b>Download</b>. If the app doesn't offer it, open dropbox.com in Chrome and download the folder there. Either way it arrives as one .zip file; you don't need to unzip it.</li>
+      <li>Tap <b>Zipped project</b> above and pick that file from Downloads. Your edits are kept on this phone as you type.</li>
+      <li>Tap <b>Save .zip</b>. On your computer, close Scrivener, unzip the file and use the new <i>.scriv</i> in place of the old one. Keep the old one as a backup.</li>
+    </ol>
+  </div>
+  <div class="drow"><button id="openCancel">Cancel</button></div>
+</div></dialog>
+
+<dialog id="askDlg"><div class="dlg">
+  <h3 id="askT"></h3><p id="askP"></p>
+  <div class="drow"><button id="askNo">Cancel</button><button id="askYes" class="pri">OK</button></div>
+</div></dialog>
+
+<div id="toast" role="status"></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="rtf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
