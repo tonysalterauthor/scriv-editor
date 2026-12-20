@@ -261,7 +261,7 @@ function renderHead() {
   const h2 = health();
   $('banner').innerHTML = P.sample ? '<div class="banner">This is a sample. Open your own project to edit it.<button id="bOpen">Open project</button></div>'
     : h2.missing && h2.found === 0 && P.files.size <= 2 ? `<div class="banner">You opened only the project's binder file, so you see titles but no text. The text is in the project's other files: open the whole project instead, downloaded from Dropbox as a .zip.<button id="bOpen">Open project</button></div>`
-    : h2.missing ? `<div class="banner">Text was found for ${h2.found} of ${h2.docs} documents.<button id="bCheck">Show what's in the file</button></div>` : '';
+    : h2.missing && h2.found < h2.docs / 2 ? `<div class="banner">Text was found for ${h2.found} of ${h2.docs} documents.<button id="bCheck">Show what's in the file</button></div>` : '';
   const b = $('bOpen'); if (b) b.onclick = openDialog;
   const c = $('bCheck'); if (c) c.onclick = showCheck;
 }
