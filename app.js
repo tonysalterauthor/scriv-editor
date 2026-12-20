@@ -738,6 +738,7 @@ $('viewBtn').onclick = () => openMenu($('viewBtn'), (m) => {
   mSep(m);
   if (matchMedia('(max-width:1100px)').matches) mItem(m, 'Synopsis & notes', () => { app.dataset.view = 'doc'; $('insp').classList.add('open'); }, { disabled: !el });
   mItem(m, 'Binder', () => { commit(); app.dataset.view = 'binder'; renderTree(); });
+  mItem(m, 'About this app', aboutApp);
   const z = document.createElement('div'); z.className = 'zr';
   const zl = document.createElement('span'); zl.textContent = 'Text size';
   const a = document.createElement('button'); a.textContent = 'A−'; a.setAttribute('aria-label', 'Smaller text'); a.onclick = () => zoomBy(-0.1);
@@ -844,6 +845,28 @@ $('installGo').onclick = async () => {
   installEvt = null; showInstall();
 };
 $('installX').onclick = () => { $('installBar').hidden = true; };
+
+async function aboutApp() {
+  const yes = (v) => (v ? 'yes' : 'no');
+  let sw = 'not supported', ctl = 'no';
+  try { if ('serviceWorker' in navigator) { const r = await navigator.serviceWorker.getRegistration(); sw = r ? (r.active ? 'active' : 'starting') : 'none'; ctl = yes(!!navigator.serviceWorker.controller); } } catch (e) { sw = 'error'; }
+  let man = 'not found';
+  try { const l = document.querySelector('link[rel=manifest]'); if (l) { const r = await fetch(l.href, { cache: 'no-store' }); man = r.ok ? 'loaded' : 'error ' + r.status; } } catch (e) { man = 'error'; }
+  let related = 'unknown';
+  try { if (navigator.getInstalledRelatedApps) related = String((await navigator.getInstalledRelatedApps()).length); } catch (e) {}
+  const mode = ['standalone', 'minimal-ui', 'fullscreen', 'browser'].find((m) => matchMedia('(display-mode: ' + m + ')').matches) || 'unknown';
+  const lines = [
+    'Version: 5',
+    'Address: ' + location.href,
+    'Opened as: ' + mode,
+    'Offline helper: ' + sw + ' (in control: ' + ctl + ')',
+    'App details file: ' + man,
+    'Ready to install: ' + yes(!!installEvt),
+    'Browser: ' + navigator.userAgent
+  ];
+  ask('About this app', lines.join('\n'), 'Close').then(() => $('askP').removeAttribute('style'));
+  $('askP').style.whiteSpace = 'pre-wrap'; $('askP').style.fontSize = '14px'; $('askP').style.overflowWrap = 'anywhere';
+}
 
 // ---------- installed app: offline support ----------
 if (!window.claude && 'serviceWorker' in navigator && location.protocol === 'https:') {
