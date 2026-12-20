@@ -28,7 +28,8 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 svg{flex:none}
 
-#app{display:grid;grid-template-rows:auto 1fr;height:100dvh}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{flex:none}main{flex:1;min-height:0}
 header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--side);color:var(--sideink);border-bottom:1px solid #000}
 header h1{font-size:17px;font-weight:600;margin:0 6px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
 header h1 small{display:block;font-size:12px;font-weight:400;color:var(--sidemute)}
@@ -156,6 +157,10 @@ body.editing #ed:empty::before{content:"Start writing…";color:var(--mute)}
 .menu .zr span{flex:1}
 .menu .zr button{min-width:48px;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
 @media (max-width:420px){.hn{min-width:50px;padding:0 3px}header{gap:4px;padding:6px}}
+#installBar:not([hidden]){display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--acc);color:#fff;font-size:15px}
+#installBar span{flex:1}
+#installBar button{min-height:44px;border:0;border-radius:9px;padding:0 14px;font-weight:600;background:#fff;color:var(--acc)}
+#installBar #installX{background:none;color:#fff;min-width:44px;padding:0}
 </style>
 </head>
 <body>
@@ -171,6 +176,7 @@ body.editing #ed:empty::before{content:"Start writing…";color:var(--mute)}
     </nav>
   </header>
   <div id="menu" class="menu" role="menu" hidden></div>
+  <div id="installBar" hidden><span>Install Scriv Editor as an app: full screen, with no browser bars.</span><button id="installGo">Install</button><button id="installX" aria-label="Not now">✕</button></div>
   <main>
     <section id="binder" aria-label="Binder">
       <div id="banner"></div>

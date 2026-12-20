@@ -828,6 +828,23 @@ addEventListener('claude:export', (e) => {
   e.detail.setRows('#tree', rows);
 });
 
+// ---------- install button (when the browser says the app can be installed) ----------
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function showInstall() {
+  const bar = $('installBar');
+  bar.hidden = !(installEvt && !standalone());
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; showInstall(); });
+addEventListener('appinstalled', () => { installEvt = null; showInstall(); toast('Installed. Open Scriv Editor from your home screen.', 6000); });
+$('installGo').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null; showInstall();
+};
+$('installX').onclick = () => { $('installBar').hidden = true; };
+
 // ---------- installed app: offline support ----------
 if (!window.claude && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
