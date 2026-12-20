@@ -13,6 +13,7 @@ function ask(title, text, yes = 'OK', danger = false) {
   return new Promise((res) => {
     const d = $('askDlg'); $('askT').textContent = title; $('askP').textContent = text;
     const y = $('askYes'); y.textContent = yes; y.className = danger ? 'del' : 'pri';
+    $('askNo').hidden = yes === 'Close';
     const done = (v) => { d.close(); y.onclick = $('askNo').onclick = null; res(v); };
     y.onclick = () => done(true); $('askNo').onclick = () => done(false); d.oncancel = () => done(false);
     d.showModal();
@@ -857,7 +858,7 @@ async function aboutApp() {
   try { if (navigator.getInstalledRelatedApps) related = String((await navigator.getInstalledRelatedApps()).length); } catch (e) {}
   const mode = ['standalone', 'minimal-ui', 'fullscreen', 'browser'].find((m) => matchMedia('(display-mode: ' + m + ')').matches) || 'unknown';
   const lines = [
-    'Version: 6',
+    'Version: 7',
     'Address: ' + location.href,
     'Opened as: ' + mode,
     'Offline helper: ' + sw + ' (in control: ' + ctl + ')',
