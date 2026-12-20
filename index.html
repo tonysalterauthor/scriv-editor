@@ -62,9 +62,6 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 300px;overflow:hidde
 #tools button{min-width:44px;height:44px;border:0;border-radius:8px;background:none;display:grid;place-items:center;font-size:16px}
 #tools button:hover,#tools button.on{background:var(--soft)}
 #tools .sep{width:1px;height:24px;background:var(--line);margin:0 4px;flex:none}
-#seg{display:flex;gap:2px;background:var(--soft);border-radius:10px;padding:3px;margin:10px auto 0;width:min(420px,calc(100% - 28px))}
-#seg button{flex:1;min-height:40px;border:0;border-radius:8px;background:none;font-size:15px;font-weight:600;color:var(--mute)}
-#seg button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0003}
 #scroll{flex:1;overflow:auto}
 #page{max-width:720px;margin:0 auto;padding:28px 22px 120px}
 #title{width:100%;border:0;background:none;font:600 30px/1.15 Literata,Georgia,serif;padding:0;margin:0 0 18px;outline:none}
@@ -125,21 +122,40 @@ dialog::backdrop{background:#0008}
 .prog i{display:block;height:100%;width:0;background:var(--acc)}
 
 @media (max-width:1100px){main{grid-template-columns:280px minmax(0,1fr)}#insp{display:none;position:fixed;inset:auto 0 0 0;max-height:75dvh;z-index:20;border-radius:16px 16px 0 0;box-shadow:0 -10px 40px #0005;border:0}#insp.open{display:block}#closeInsp{display:inline-grid}}
-@media (min-width:1101px){#infoBtn{display:none}}
-@media (max-width:1100px){#infoBtn{order:-1}}
 @media (max-width:760px){
   main{grid-template-columns:minmax(0,1fr)}
   #app[data-view=binder] #doc{display:none}
   #app[data-view=doc] #binder{display:none}
   #app[data-view=doc] #back{display:inline-flex}
-  #app[data-view=doc] #openBtn{display:none}
-  #binder{border:0}
+    #binder{border:0}
   #page{padding:20px 18px 120px}
   #title{font-size:26px}
   .hb .lbl{display:none}
-  #saveBtn .lbl{display:inline}
 }
 @media (prefers-reduced-motion:no-preference){.row,.pick,.card{transition:background .12s,border-color .12s}}
+
+.hnav{display:flex;gap:4px;flex:none}
+.hn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:56px;height:52px;padding:0 6px;border:0;border-radius:10px;background:none;color:var(--sideink);font-size:13px;font-weight:500}
+.hn:hover,.hn[aria-expanded=true]{background:var(--side2)}
+.hn.on{background:#fff;color:var(--side)}
+.hn.pri{background:var(--acc);color:#fff}
+.hn .dot{position:absolute;top:6px;right:8px;width:9px;height:9px;border-radius:50%;background:#ffb020;border:2px solid var(--acc);display:none}
+.hn.dirty .dot{display:block}
+#tools,.bact{display:none}
+body.editing #tools,body.editing .bact{display:flex}
+#ed:empty::before{content:none}
+body.editing #ed:empty::before{content:"Start writing…";color:var(--mute)}
+.menu{position:fixed;z-index:40;min-width:230px;max-width:calc(100vw - 16px);background:var(--bg);color:var(--ink);border-radius:14px;box-shadow:0 12px 40px #0006;padding:6px;border:1px solid var(--line)}
+.menu button.mi{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:0 12px;border:0;border-radius:9px;background:none;text-align:start;font-size:16px}
+.menu button.mi:hover{background:var(--soft)}
+.menu button.mi:disabled{opacity:.4}
+.menu button.mi .ck{width:18px;color:var(--acc);font-weight:700}
+.menu .mh{font-size:13px;color:var(--mute);padding:8px 12px 2px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.menu .zr{display:flex;align-items:center;gap:8px;padding:4px 12px}
+.menu .zr span{flex:1}
+.menu .zr button{min-width:48px;min-height:44px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
+@media (max-width:420px){.hn{min-width:50px;padding:0 3px}header{gap:4px;padding:6px}}
 </style>
 </head>
 <body>
@@ -147,9 +163,14 @@ dialog::backdrop{background:#0008}
   <header>
     <button class="hb" id="back" aria-label="Back to binder"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg><span class="lbl">Binder</span></button>
     <h1 id="pname">Scrivener project editor<small>Loading…</small></h1>
-    <button class="hb" id="openBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="lbl">Open</span></button>
-    <button class="hb pri" id="saveBtn"><span class="dot"></span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span class="lbl">Save .zip</span></button>
+    <nav class="hnav" aria-label="Main">
+      <button class="hn" id="newBtn" aria-haspopup="menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>New</span></button>
+      <button class="hn" id="viewBtn" aria-haspopup="menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"/></svg><span>View</span></button>
+      <button class="hn" id="editBtn" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L15 5l4 4L9 19zM13 7l4 4"/></svg><span id="editLbl">Edit</span></button>
+      <button class="hn pri" id="saveBtn"><i class="dot"></i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>Save</span></button>
+    </nav>
   </header>
+  <div id="menu" class="menu" role="menu" hidden></div>
   <main>
     <section id="binder" aria-label="Binder">
       <div id="banner"></div>
@@ -178,11 +199,7 @@ dialog::backdrop{background:#0008}
         <span class="sep"></span>
         <button data-cmd="undo" aria-label="Undo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
         <button data-cmd="redo" aria-label="Redo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 14 5-5-5-5m5 5H10a6 6 0 0 0 0 12h3"/></svg></button>
-        <button id="zoomOut" aria-label="Smaller text" style="font-size:14px">A−</button>
-        <button id="zoomIn" aria-label="Larger text" style="font-size:19px">A+</button>
-        <button id="infoBtn" aria-label="Synopsis and notes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></button>
       </div>
-      <div class="seg" id="seg"><button data-v="text" class="on">Text</button><button data-v="flow">Continuous</button><button data-v="cards">Cards</button></div>
       <div id="scroll"><div id="page">
         <input id="title" aria-label="Title" autocomplete="off">
         <div id="ed" contenteditable="true" spellcheck="true" aria-label="Document text"></div>

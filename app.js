@@ -299,7 +299,7 @@ function select(id, toDoc = true) {
   const t = typeOf(el), ch = kids(el);
   const ps = paths(id);
   $('title').value = titleOf(el);
-  $('title').disabled = isRoot(el);
+  titleLocked = isRoot(el);
   const media = $('media');
   media.hidden = true; media.innerHTML = '';
   let canText = t === 'Text' || /Folder/.test(t);
@@ -317,7 +317,7 @@ function select(id, toDoc = true) {
   const m = canText ? parseRel(ps.text) : null;
   curFmt = m ? m.fmt : null;
   $('ed').innerHTML = canText ? toHtml(m ? m.paras : [{ align: 'l', runs: [] }]) : '';
-  $('ed').contentEditable = canText && !inTrash(el) ? 'true' : 'false';
+  curCanEdit = canText && !inTrash(el);
   // inspector
   $('syn').value = readText(ps.syn) || '';
   const nm = parseRel(ps.notes);
@@ -325,10 +325,10 @@ function select(id, toDoc = true) {
   $('notes').innerHTML = nm && RTF.plain(nm.paras).trim() ? toHtml(nm.paras) : '';
   fillMeta(el);
   // view
-  $('seg').style.display = ch.length ? '' : 'none';
   let pref = 'flow'; try { pref = localStorage.getItem('scriv-folder-view') || 'flow'; } catch (e) {}
   setView(ch.length && (/Folder/.test(t) || !(m && RTF.plain(m.paras).trim())) ? pref : 'text');
   if (!canText) { $('ed').hidden = true; }
+  applyEditing();
   updateCounts();
   if (toDoc) { app.dataset.view = 'doc'; $('scroll').scrollTop = 0; }
   persistSoon();
@@ -336,13 +336,13 @@ function select(id, toDoc = true) {
 function setView(v) {
   view = v;
   const el = items.get(cur);
-  [...$('seg').children].forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   $('ed').hidden = v !== 'text';
   $('cards').hidden = v !== 'cards';
   $('flow').hidden = v !== 'flow';
   $('title').hidden = v === 'flow';
   if (v === 'cards') renderCards(el);
   if (v === 'flow') renderFlow(el); else $('flow').innerHTML = '';
+  applyEditing();
   updateCounts();
 }
 // Continuous view: the item and everything inside it, as one scroll.
@@ -360,7 +360,7 @@ function renderFlow(el) {
     const m = parseRel(paths(id).text);
     const has = m && RTF.plain(m.paras).trim();
     const head = `<button class="sh${folder ? ' ch' : ''}" data-open="${escH(id)}">${escH(titleOf(it) || 'Untitled')}</button>`;
-    const body = folder && !has ? '' : `<div class="sed" contenteditable="${locked ? 'false' : 'true'}" spellcheck="true" data-id="${escH(id)}">${toHtml(m ? m.paras : [{ align: 'l', runs: [] }])}</div>`;
+    const body = folder && !has ? '' : `<div class="sed" contenteditable="${locked || !editing ? 'false' : 'true'}" spellcheck="true" data-id="${escH(id)}">${toHtml(m ? m.paras : [{ align: 'l', runs: [] }])}</div>`;
     return `<section class="sec">${head}${body}</section>`;
   }).join('') || '<p style="color:var(--mute)">Nothing to show here.</p>';
 }
@@ -525,6 +525,7 @@ function newItem(type) {
   setText(paths(id).text, RTF.write([{ align: 'l', runs: [] }], projectFmt()));
   touchXml();
   select(id);
+  setEditing(true);
   $('title').focus(); $('title').select();
 }
 function move(dir) {
@@ -572,6 +573,7 @@ function runSearch() {
 }
 
 // ---------- saving ----------
+const fileName = (n) => (n || 'Project').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').trim() || 'Project';
 async function saveZip() {
   if (!P) return;
   commit();
@@ -585,17 +587,17 @@ async function saveZip() {
     for (const [rel, data] of P.files) if (!P.changes.has(rel) && !/(^|\/)user\.lock$/.test(rel)) zip.file(root + rel, data);
     for (const [rel, text] of P.changes) zip.file(root + rel, rel.toLowerCase().endsWith('.rtf') ? Uint8Array.from(text, (c) => c.charCodeAt(0) & 255) : enc.encode(text));
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-    if (dl) await dl.save({ filename: P.name + '.zip', data: blob });
+    if (dl) await dl.save({ filename: fileName(P.name) + '.zip', data: blob });
     else {
       // Standalone (installed) app: an ordinary browser download.
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = P.name + '.zip';
+      a.href = URL.createObjectURL(blob); a.download = fileName(P.name) + '.zip';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     }
     dirty = false; btn.classList.remove('dirty'); persistSoon();
     $('saved').textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    toast('Saved ' + P.name + '.zip to your Downloads.');
+    toast('Saved ' + fileName(P.name) + '.zip to your Downloads.');
   } catch (e) {
     const code = e && e.code;
     if (code === 'declined') toast('Not saved.');
@@ -655,6 +657,98 @@ function sampleProject() {
   return { name: 'The Keeper’s Almanac', files, scrivx: 'Sample.scrivx', changes: new Map() };
 }
 
+// ---------- reading and editing ----------
+let editing = false, curCanEdit = false, titleLocked = false;
+function applyEditing() {
+  document.body.classList.toggle('editing', editing);
+  const eb = $('editBtn'); eb.classList.toggle('on', editing); eb.setAttribute('aria-pressed', editing);
+  $('editLbl').textContent = editing ? 'Done' : 'Edit';
+  const can = editing && curCanEdit;
+  $('ed').contentEditable = can ? 'true' : 'false';
+  $('flow').querySelectorAll('.sed').forEach((d) => { d.contentEditable = can ? 'true' : 'false'; });
+  $('title').readOnly = !editing || titleLocked;
+  $('syn').readOnly = !editing;
+  $('notes').contentEditable = editing ? 'true' : 'false';
+  $('label').disabled = !editing || $('label').options.length < 2;
+  $('statusSel').disabled = !editing || $('statusSel').options.length < 2;
+  $('compile').disabled = !editing;
+}
+function setEditing(on) {
+  if (!on) { commit(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+  editing = on;
+  applyEditing();
+  if (on && app.dataset.view === 'doc' && view === 'text' && curCanEdit) $('ed').focus();
+}
+
+// ---------- menus ----------
+let menuFor = null;
+function closeMenu() { $('menu').hidden = true; if (menuFor) menuFor.setAttribute('aria-expanded', 'false'); menuFor = null; }
+function openMenu(btn, build) {
+  if (menuFor === btn) { closeMenu(); return; }
+  closeMenu();
+  const m = $('menu');
+  m.innerHTML = '';
+  build(m);
+  m.hidden = false;
+  const r = btn.getBoundingClientRect();
+  const w = m.offsetWidth;
+  m.style.top = (r.bottom + 6) + 'px';
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  menuFor = btn; btn.setAttribute('aria-expanded', 'true');
+}
+function mItem(m, label, act, opts = {}) {
+  const b = document.createElement('button');
+  b.className = 'mi'; b.setAttribute('role', 'menuitem');
+  const ck = document.createElement('span'); ck.className = 'ck'; ck.textContent = opts.on ? '✓' : '';
+  const t = document.createElement('span'); t.textContent = label;
+  b.append(ck, t);
+  b.disabled = !!opts.disabled;
+  b.onclick = () => { closeMenu(); act(); };
+  m.appendChild(b);
+}
+const mHead = (m, t) => { const d = document.createElement('div'); d.className = 'mh'; d.textContent = t; m.appendChild(d); };
+const mSep = (m) => m.appendChild(document.createElement('hr'));
+function showAs(v) {
+  commit();
+  const el = items.get(cur); if (!el) return;
+  if (v !== 'text' && !kids(el).length) v = 'text';
+  setEditing(false);
+  setView(v);
+  if (v !== 'text' && /Folder/.test(typeOf(el))) try { localStorage.setItem('scriv-folder-view', v); } catch (er) {}
+  app.dataset.view = 'doc';
+}
+$('newBtn').onclick = () => openMenu($('newBtn'), (m) => {
+  const el = items.get(cur);
+  const blocked = !el || inTrash(el);
+  mItem(m, 'New document', () => newItem('Text'), { disabled: blocked });
+  mItem(m, 'New folder', () => newItem('Folder'), { disabled: blocked });
+  mSep(m);
+  mItem(m, 'Open project…', openDialog);
+});
+$('viewBtn').onclick = () => openMenu($('viewBtn'), (m) => {
+  const el = items.get(cur);
+  const many = !!(el && kids(el).length);
+  const reading = app.dataset.view === 'doc' && !editing;
+  mHead(m, el ? 'Show “' + (titleOf(el) || 'Untitled') + '” as' : 'Show');
+  mItem(m, 'Text', () => showAs('text'), { on: reading && view === 'text', disabled: !el });
+  mItem(m, 'Continuous', () => showAs('flow'), { on: reading && view === 'flow', disabled: !many });
+  mItem(m, 'Cards', () => showAs('cards'), { on: reading && view === 'cards', disabled: !many });
+  const draft = [...items.values()].find((e) => typeOf(e) === 'DraftFolder');
+  if (draft) mItem(m, 'Whole manuscript', () => { select(idOf(draft)); showAs('flow'); });
+  mSep(m);
+  if (matchMedia('(max-width:1100px)').matches) mItem(m, 'Synopsis & notes', () => { app.dataset.view = 'doc'; $('insp').classList.add('open'); }, { disabled: !el });
+  mItem(m, 'Binder', () => { commit(); app.dataset.view = 'binder'; renderTree(); });
+  const z = document.createElement('div'); z.className = 'zr';
+  const zl = document.createElement('span'); zl.textContent = 'Text size';
+  const a = document.createElement('button'); a.textContent = 'A−'; a.setAttribute('aria-label', 'Smaller text'); a.onclick = () => zoomBy(-0.1);
+  const b = document.createElement('button'); b.textContent = 'A+'; b.style.fontSize = '19px'; b.setAttribute('aria-label', 'Larger text'); b.onclick = () => zoomBy(0.1);
+  z.append(zl, a, b); m.appendChild(z);
+});
+$('editBtn').onclick = () => { closeMenu(); setEditing(!editing); };
+document.addEventListener('pointerdown', (e) => { if (menuFor && !e.target.closest('#menu') && !e.target.closest('.hn')) closeMenu(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+addEventListener('resize', closeMenu);
+
 // ---------- events ----------
 $('tree').addEventListener('click', (e) => {
   const tw = e.target.closest('[data-tw]');
@@ -663,7 +757,6 @@ $('tree').addEventListener('click', (e) => {
 });
 $('cards').addEventListener('click', (e) => { const c = e.target.closest('.card'); if (c) select(c.dataset.id); });
 $('back').onclick = () => { commit(); app.dataset.view = 'binder'; renderTree(); };
-$('openBtn').onclick = openDialog;
 $('openCancel').onclick = () => $('openDlg').close();
 $('saveBtn').onclick = saveZip;
 $('zipIn').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) handleOpen(() => openZip(f)); };
@@ -685,12 +778,6 @@ $('title').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preve
 $('label').onchange = () => { setMeta(items.get(cur), 'LabelID', $('label').value === '-1' ? '' : $('label').value); renderTree(); };
 $('statusSel').onchange = () => setMeta(items.get(cur), 'StatusID', $('statusSel').value === '-1' ? '' : $('statusSel').value);
 $('compile').onchange = () => setMeta(items.get(cur), 'IncludeInCompile', $('compile').checked ? 'Yes' : 'No');
-$('seg').addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  commit(); setView(b.dataset.v);
-  const el = items.get(cur);
-  if (el && b.dataset.v !== 'text' && /Folder/.test(typeOf(el))) try { localStorage.setItem('scriv-folder-view', b.dataset.v); } catch (er) {}
-});
 $('flow').addEventListener('input', (e) => {
   const d = e.target.closest('.sed'); if (!d) return;
   flowPending.add(d.dataset.id); markDirty();
@@ -698,7 +785,6 @@ $('flow').addEventListener('input', (e) => {
 });
 $('flow').addEventListener('paste', (e) => { if (!e.target.closest('.sed')) return; e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
 $('flow').addEventListener('click', (e) => { const h = e.target.closest('[data-open]'); if (h) select(h.dataset.open); });
-$('infoBtn').onclick = () => $('insp').classList.toggle('open');
 $('closeInsp').onclick = () => $('insp').classList.remove('open');
 
 document.execCommand('defaultParagraphSeparator', false, 'p');
@@ -721,8 +807,7 @@ $('tools').addEventListener('click', (e) => {
 });
 let zoom = 1; try { zoom = +localStorage.getItem('scriv-zoom') || 1; } catch (e) {}
 const applyZoom = () => { document.documentElement.style.setProperty('--zoom', zoom); try { localStorage.setItem('scriv-zoom', zoom); } catch (e) {} };
-$('zoomIn').onclick = () => { zoom = Math.min(1.6, +(zoom + 0.1).toFixed(2)); applyZoom(); };
-$('zoomOut').onclick = () => { zoom = Math.max(0.7, +(zoom - 0.1).toFixed(2)); applyZoom(); };
+const zoomBy = (d) => { zoom = Math.min(1.6, Math.max(0.7, +(zoom + d).toFixed(2))); applyZoom(); };
 applyZoom();
 
 $('addDoc').onclick = () => newItem('Text');
