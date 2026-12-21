@@ -332,6 +332,7 @@ function select(id, toDoc = true) {
   applyEditing();
   updateCounts();
   if (toDoc) { app.dataset.view = 'doc'; $('scroll').scrollTop = 0; }
+  if (found.length) { paintHits(false); updateFindBar(); }
   persistSoon();
 }
 function setView(v) {
@@ -345,6 +346,7 @@ function setView(v) {
   if (v === 'flow') renderFlow(el); else $('flow').innerHTML = '';
   applyEditing();
   updateCounts();
+  if (found.length) paintHits(false);
 }
 // Continuous view: the item and everything inside it, as one scroll.
 function flowItems(el, depth = 0, out = []) {
@@ -554,23 +556,105 @@ async function toTrash() {
 }
 
 // ---------- search ----------
-let searchT;
+// Matches are walked in binder order. Each document is one stop per match in
+// its text (or one stop if only its title or synopsis matches).
+let searchT, found = [], fDoc = -1, fK = 0, fRanges = [];
+const hlOK = typeof CSS !== 'undefined' && CSS.highlights && typeof Highlight !== 'undefined';
 function runSearch() {
   const q = filter.trim().toLowerCase();
-  if (!q) { hits = null; renderTree(); return; }
+  found = []; fDoc = -1; clearHits();
+  if (!q) { hits = null; renderTree(); updateFindBar(); return; }
   commit();
   hits = new Map();
-  for (const el of items.values()) {
+  for (const el of P.xml.querySelectorAll('BinderItem')) {
     const id = idOf(el);
-    let n = 0;
-    if (titleOf(el).toLowerCase().includes(q)) n++;
+    let n = 0, other = 0;
+    if (titleOf(el).toLowerCase().includes(q)) other++;
     const m = parseRel(paths(id).text);
     if (m) { const t = RTF.plain(m.paras).toLowerCase(); let i = -1; while ((i = t.indexOf(q, i + 1)) >= 0) n++; }
-    const s = (readText(paths(id).syn) || '').toLowerCase(); if (s.includes(q)) n++;
-    if (n) { hits.set(id, n); for (let p = parentItem(el); p; p = parentItem(p)) if (!hits.has(idOf(p))) hits.set(idOf(p), 0); }
+    const s = (readText(paths(id).syn) || '').toLowerCase(); if (s.includes(q)) other++;
+    if (n + other) {
+      hits.set(id, n + other); found.push({ id, n });
+      for (let p = parentItem(el); p; p = parentItem(p)) if (!hits.has(idOf(p))) hits.set(idOf(p), 0);
+    }
   }
   renderTree();
   if (!hits.size) $('tree').innerHTML = '<p style="padding:10px 14px;color:var(--sidemute)">Nothing matches.</p>';
+  updateFindBar();
+}
+function clearHits() { fRanges = []; if (hlOK) { CSS.highlights.delete('hit'); CSS.highlights.delete('hitcur'); } }
+// Ranges for every match in the text now on screen.
+function findRanges() {
+  const q = filter.trim().toLowerCase();
+  const box = view === 'flow' ? $('flow') : view === 'text' ? $('ed') : null;
+  if (!q || !box || box.hidden) return [];
+  const nodes = [], starts = []; let all = '';
+  const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    if (view === 'flow' && !n.parentElement.closest('.sed')) continue;
+    nodes.push(n); starts.push(all.length); all += n.nodeValue;
+  }
+  const low = all.toLowerCase(), out = [];
+  const at = (pos) => { let lo = 0, hi = nodes.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= pos) lo = mid; else hi = mid - 1; } return [nodes[lo], pos - starts[lo]]; };
+  for (let i = low.indexOf(q); i >= 0; i = low.indexOf(q, i + q.length)) {
+    const r = document.createRange();
+    r.setStart(...at(i));
+    const [en, eo] = at(i + q.length - 1); r.setEnd(en, eo + 1);
+    out.push(r);
+  }
+  return out;
+}
+// Colour every match on screen; with scroll, also mark match k and bring it into view.
+function paintHits(scroll) {
+  clearHits();
+  if (!found.length) return;
+  fRanges = findRanges();
+  if (fRanges.length && fK >= fRanges.length) fK = fRanges.length - 1;
+  if (hlOK && fRanges.length) {
+    CSS.highlights.set('hit', new Highlight(...fRanges));
+    if (scroll && fDoc >= 0) { const h = new Highlight(fRanges[fK]); h.priority = 1; CSS.highlights.set('hitcur', h); }
+  }
+  if (scroll && fRanges[fK]) {
+    const sc = $('scroll'), r = fRanges[fK].getBoundingClientRect(), b = sc.getBoundingClientRect();
+    sc.scrollTop += r.top - b.top - sc.clientHeight / 3;
+  }
+}
+function goMatch(i, k) {
+  if (!found.length) return;
+  fDoc = (i + found.length) % found.length;
+  const f = found[fDoc];
+  if (f.id !== cur || app.dataset.view !== 'doc') select(f.id);
+  if (f.n && view !== 'text') setView('text');
+  if (!f.n) { fK = 0; $('scroll').scrollTop = 0; paintHits(false); updateFindBar(); return; } // title or synopsis match: one stop
+  fRanges = findRanges();
+  f.n = fRanges.length; // the text as shown is the truth
+  fK = k < 0 ? Math.max(0, fRanges.length - 1) : k;
+  if (!fRanges.length) $('scroll').scrollTop = 0;
+  paintHits(true);
+  updateFindBar();
+}
+function stepMatch(d) {
+  if (!found.length) return;
+  if (fDoc < 0 || found[fDoc].id !== cur) { const i = found.findIndex((f) => f.id === cur); goMatch(i < 0 ? 0 : i, d > 0 ? 0 : -1); return; }
+  const k = fK + d;
+  if (found[fDoc].n && k >= 0 && k < fRanges.length) { fK = k; paintHits(true); updateFindBar(); }
+  else goMatch(fDoc + d, d > 0 ? 0 : -1);
+}
+function updateFindBar() {
+  const bar = $('findBar'), on = found.length > 0;
+  bar.hidden = !on;
+  if (!on) return;
+  const stops = (f) => Math.max(1, f.n);
+  const total = found.reduce((a, f) => a + stops(f), 0);
+  let pos = 0;
+  if (fDoc >= 0 && found[fDoc].id === cur) { for (let i = 0; i < fDoc; i++) pos += stops(found[i]); pos += Math.min(fK, stops(found[fDoc]) - 1) + 1; }
+  $('findTerm').textContent = filter.trim();
+  $('findPos').textContent = pos ? `${pos} of ${total}` : `${total} found`;
+  $('findIn').textContent = `in ${found.length} document${found.length > 1 ? 's' : ''}`;
+}
+function endSearch() {
+  filter = ''; $('search').value = ''; found = []; fDoc = -1; hits = null;
+  clearHits(); updateFindBar(); renderTree();
 }
 
 // ---------- saving ----------
@@ -756,7 +840,9 @@ addEventListener('resize', closeMenu);
 $('tree').addEventListener('click', (e) => {
   const tw = e.target.closest('[data-tw]');
   if (tw) { const id = tw.dataset.tw; expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderTree(); return; }
-  const r = e.target.closest('.row'); if (r) select(r.dataset.id);
+  const r = e.target.closest('.row'); if (!r) return;
+  const i = found.findIndex((f) => f.id === r.dataset.id);
+  if (i >= 0) { $('search').blur(); goMatch(i, 0); } else select(r.dataset.id);
 });
 $('cards').addEventListener('click', (e) => { const c = e.target.closest('.card'); if (c) select(c.dataset.id); });
 $('back').onclick = () => { commit(); app.dataset.view = 'binder'; renderTree(); };
@@ -821,6 +907,10 @@ $('mvIn').onclick = () => move('in');
 $('mvOut').onclick = () => move('out');
 $('trash').onclick = toTrash;
 $('search').addEventListener('input', () => { filter = $('search').value; clearTimeout(searchT); searchT = setTimeout(runSearch, 250); });
+$('search').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(searchT); runSearch(); if (found.length) { $('search').blur(); goMatch(0, 0); } } });
+$('findNext').onclick = () => stepMatch(1);
+$('findPrev').onclick = () => stepMatch(-1);
+$('findX').onclick = endSearch;
 
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveZip(); } });
 addEventListener('pagehide', () => { commit(); if (P && !P.sample) DB.set('changes', { changes: P.changes, dirty, cur }); });
@@ -858,7 +948,7 @@ async function aboutApp() {
   try { if (navigator.getInstalledRelatedApps) related = String((await navigator.getInstalledRelatedApps()).length); } catch (e) {}
   const mode = ['standalone', 'minimal-ui', 'fullscreen', 'browser'].find((m) => matchMedia('(display-mode: ' + m + ')').matches) || 'unknown';
   const lines = [
-    'Version: 7',
+    'Version: 8',
     'Address: ' + location.href,
     'Opened as: ' + mode,
     'Offline helper: ' + sw + ' (in control: ' + ctl + ')',

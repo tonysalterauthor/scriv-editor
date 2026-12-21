@@ -58,7 +58,16 @@ main{display:grid;grid-template-columns:300px minmax(0,1fr) 300px;overflow:hidde
 .bact button{flex:1;min-height:44px;border:0;border-radius:10px;background:var(--side2);color:var(--sideink);display:grid;place-items:center}
 .bact button:disabled{opacity:.35}
 
-#doc{display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+#doc{display:flex;flex-direction:column;overflow:hidden;background:var(--bg);position:relative}
+::highlight(hit){background-color:#ffe17a;color:#1b1c1f}
+::highlight(hitcur){background-color:#ff9a2e;color:#1b1c1f}
+#findBar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(46px + env(safe-area-inset-bottom));z-index:20;display:flex;align-items:center;gap:4px;padding:5px 6px 5px 14px;border-radius:999px;background:var(--side);color:var(--sideink);box-shadow:0 8px 28px #0005;max-width:calc(100% - 20px);white-space:nowrap}
+#findBar[hidden]{display:none}
+#findBar .fi{display:flex;flex-direction:column;line-height:1.15;min-width:0;margin-right:4px}
+#findBar .fi b{font-size:14px;overflow:hidden;text-overflow:ellipsis}
+#findBar .fi span{font-size:12px;color:var(--sidemute)}
+#findBar button{width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer;flex:none}
+#findBar button:active{background:var(--side2)}
 #tools{display:flex;gap:4px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 #tools button{min-width:44px;height:44px;border:0;border-radius:8px;background:none;display:grid;place-items:center;font-size:16px}
 #tools button:hover,#tools button.on{background:var(--soft)}
@@ -213,6 +222,12 @@ body.editing #ed:empty::before{content:"Start writing…";color:var(--mute)}
         <div id="cards" hidden></div>
         <div id="media" class="media" hidden></div>
       </div></div>
+      <div id="findBar" role="toolbar" aria-label="Search results" hidden>
+        <div class="fi"><b>“<span id="findTerm" style="color:inherit;font-size:inherit"></span>” · <span id="findPos" style="color:inherit;font-size:inherit"></span></b><span id="findIn"></span></div>
+        <button id="findPrev" aria-label="Previous match"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button id="findNext" aria-label="Next match"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button id="findX" aria-label="End search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
       <div id="status"><span><span id="wLbl">Document</span> <b id="wDoc">0</b> words</span><span>Draft <b id="wDraft">0</b> words</span><span id="saved"></span></div>
     </section>
     <aside id="insp" aria-label="Inspector">
